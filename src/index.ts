@@ -292,21 +292,87 @@ function message(text: string, form: 'notice', summary: string): UserMessage {
  * `agents`. Reading through `get` is the non-throwing accessor, so the settings
  * service stays genuinely optional — a profile without it works, and one with it
  * gets the user's real choice.
+ *
+ * Two readers, because the supported range spans two service shapes:
+ * `SettingsProvider.get(ns)` returns a namespace's resolved section, while the
+ * `SettingsForms` that replaced it exposes the same values only through
+ * `describe()`, whose descriptors carry a `value` per entry. `describe()` is
+ * also the only reader that reflects a live preference edit, since the form
+ * projection is what the settings service keeps current, so it is consulted
+ * first. Neither reader exists on every dsh line this package admits.
+ *
+ * The first reader that finds a locale section decides, whether it says
+ * English or Chinese. Only a reader that finds nothing falls through, so a
+ * second, possibly stale reader cannot overturn the live one. A reader that
+ * throws is skipped rather than fatal, so one broken half of a half-initialized
+ * service cannot mask a working half; the outer `catch` still covers `ctx.get`
+ * itself, which is what keeps any of this from escaping into the model call.
  */
 function readLanguage(ctx: Context): 'zh' | 'en' {
+  let settings: unknown
   try {
-    const settings = (ctx as { get?: (name: string) => unknown }).get?.('settings') as
-      | { get?: (ns: string) => unknown }
-      | undefined
-    if (settings === undefined || typeof settings.get !== 'function') return 'zh'
-    const section = settings.get('locale')
-    if (section === null || typeof section !== 'object') return 'zh'
-    const preference = (section as { preference?: unknown }).preference
-    if (typeof preference !== 'string') return 'zh'
-    return preference.toLowerCase().startsWith('en') ? 'en' : 'zh'
+    settings = (ctx as { get?: (name: string) => unknown }).get?.('settings')
   } catch {
     return 'zh'
   }
+  if (settings === undefined || settings === null) return 'zh'
+  const service = settings as {
+    get?: (ns: string) => unknown
+    describe?: (options?: { redactSecrets?: boolean }) => unknown
+  }
+  return (
+    attempt(() => fromSection(readDescriptors(service))) ??
+    attempt(() => fromSection(readSection(service))) ??
+    'zh'
+  )
+}
+
+/** Run one host reader, treating a throw as "this reader has no answer". */
+function attempt<T>(read: () => T): T | undefined {
+  try {
+    return read()
+  } catch {
+    return undefined
+  }
+}
+
+/** The `locale` section as `SettingsProvider.get` returns it, or `undefined`. */
+function readSection(settings: { get?: (ns: string) => unknown }): unknown {
+  if (typeof settings.get !== 'function') return undefined
+  return settings.get('locale')
+}
+
+/** The `locale` descriptor as `SettingsForms.describe` returns it, or `undefined`. */
+function readDescriptors(settings: {
+  describe?: (options?: { redactSecrets?: boolean }) => unknown
+}): unknown {
+  if (typeof settings.describe !== 'function') return undefined
+  const descriptors = settings.describe()
+  if (!Array.isArray(descriptors)) return undefined
+  // Descriptors are keyed by profile entry id, not by settings namespace. The
+  // locale feature always declares its row as `locale`; matching on the entry
+  // id keeps another entry that happens to carry a `preference` field (the theme
+  // and computer-use rows both do) from being read as a language.
+  const match = descriptors.find(
+    (row): row is { ns: string; value: unknown } =>
+      row !== null && typeof row === 'object' && (row as { ns?: unknown }).ns === 'locale',
+  )
+  return match?.value
+}
+
+/**
+ * Map a locale section to a language.
+ *
+ * `undefined` means the reader had no locale section to read, which is what
+ * lets the caller fall through to the other reader. A section that IS there
+ * always resolves to a language — never to `undefined` — because `undefined`
+ * would fall through and let the second reader overturn this one.
+ */
+function fromSection(section: unknown): 'zh' | 'en' | undefined {
+  if (section === null || typeof section !== 'object') return undefined
+  const preference = (section as { preference?: unknown }).preference
+  if (typeof preference !== 'string') return undefined
+  return preference.toLowerCase().startsWith('en') ? 'en' : 'zh'
 }
 
 /** Localized strings for the messages the guard sends the model. */

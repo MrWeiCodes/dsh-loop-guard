@@ -614,47 +614,93 @@ test('an open tool-call block aborts the break instead of committing it', async 
  * The service is exposed through `ctx.get('settings')`, not a `ctx.settings`
  * property: Cordis's context proxy throws for an undeclared service read, and the
  * guard only declares `agents`, so `get` is the accessor it must use.
+ *
+ * Accepts an array so one assertion can cover every settings-service shape the
+ * supported dsh range mounts; the returned text is asserted to be identical
+ * across them.
  */
 async function breakWithLocale(settings) {
-  const steered = []
-  const agent = { steer: (m) => steered.push(m), inject: () => {}, cancel: () => {} }
-  let listener = null
-  const ctx = {
-    on: (n, fn) => { if (n === 'llm/stream') listener = fn },
-    logger: { warn: () => {}, debug: () => {} },
-    agents: { get: () => agent },
-    get: (name) => (name === 'settings' ? settings : undefined),
+  const shapes = Array.isArray(settings) ? settings : [settings]
+  const texts = []
+  for (const shape of shapes) {
+    const steered = []
+    const agent = { steer: (m) => steered.push(m), inject: () => {}, cancel: () => {} }
+    let listener = null
+    const ctx = {
+      on: (n, fn) => { if (n === 'llm/stream') listener = fn },
+      logger: { warn: () => {}, debug: () => {} },
+      agents: { get: () => agent },
+      get: (name) => (name === 'settings' ? shape : undefined),
+    }
+    plugin.apply(ctx, CONFIG)
+    const options = markAgentLoopRequest({ sessionId: 's1', provider: 'p', model: 'm', messages: [] })
+    const out = []
+    for await (const c of listener(options, async function* () {
+      yield { type: 'block-start', index: 0, blockType: 'reasoning' }
+      for (const t of BLEED.match(/[\s\S]{1,32}/g)) yield { type: 'reasoning-delta', index: 0, text: t }
+    })) out.push(c)
+    assert.equal(out.at(-1).type, 'finish', 'the break must still happen')
+    assert.equal(steered.length, 1)
+    texts.push(steered[0].content.map((b) => b.text ?? '').join(''))
   }
-  plugin.apply(ctx, CONFIG)
-  const options = markAgentLoopRequest({ sessionId: 's1', provider: 'p', model: 'm', messages: [] })
-  const out = []
-  for await (const c of listener(options, async function* () {
-    yield { type: 'block-start', index: 0, blockType: 'reasoning' }
-    for (const t of BLEED.match(/[\s\S]{1,32}/g)) yield { type: 'reasoning-delta', index: 0, text: t }
-  })) out.push(c)
-  assert.equal(out.at(-1).type, 'finish', 'the break must still happen')
-  assert.equal(steered.length, 1)
-  return steered[0].content.map((b) => b.text ?? '').join('')
+  for (const text of texts) {
+    assert.equal(text, texts[0], 'every settings-service shape must resolve to the same language')
+  }
+  return texts[0]
 }
 
-const settingsWith = (preference) => ({ get: (ns) => (ns === 'locale' ? { preference } : undefined) })
+/**
+ * A settings service shaped like `SettingsForms`, which is what every dsh line
+ * from 0.1.7-alpha.2 onward actually mounts.
+ *
+ * `describe()` is the only reader it has: the service carries no `get(ns)`, so a
+ * stub that offers one tests a shape the host never provides. Descriptors are
+ * keyed by profile entry id, and the locale row's id is `locale`.
+ */
+const formsWith = (preference) => ({
+  describe: () => [
+    // A neighbour that also carries a `preference` field, as the theme and
+    // computer-use rows do — matching on the field name instead of the entry id
+    // would read the wrong one.
+    { ns: 'theme', value: { preference: 'dark' } },
+    { ns: 'locale', value: { preference } },
+  ],
+})
+
+/**
+ * A settings service shaped like the older `SettingsProvider`, which is what
+ * dsh 0.1.6-alpha.2 and earlier mount. Kept because the supported range still
+ * reaches back to 0.1.2-rc.1.
+ */
+const providerWith = (preference) => ({ get: (ns) => (ns === 'locale' ? { preference } : undefined) })
+
+/** Both real shapes, so every locale assertion covers the whole supported range. */
+const settingsWith = (preference) => [formsWith(preference), providerWith(preference)]
 
 /** Drive a break and return the queued notice's `source`, for attribution checks. */
 async function breakWithLocaleSource(settings) {
-  const steered = []
-  const agent = { steer: (m) => steered.push(m), inject: () => {}, cancel: () => {} }
-  let listener = null
-  const ctx = {
-    on: (n, fn) => { if (n === 'llm/stream') listener = fn },
-    logger: { warn: () => {}, debug: () => {} },
-    agents: { get: () => agent },
-    get: (name) => (name === 'settings' ? settings : undefined),
+  const shapes = Array.isArray(settings) ? settings : [settings]
+  const sources = []
+  for (const shape of shapes) {
+    const steered = []
+    const agent = { steer: (m) => steered.push(m), inject: () => {}, cancel: () => {} }
+    let listener = null
+    const ctx = {
+      on: (n, fn) => { if (n === 'llm/stream') listener = fn },
+      logger: { warn: () => {}, debug: () => {} },
+      agents: { get: () => agent },
+      get: (name) => (name === 'settings' ? shape : undefined),
+    }
+    plugin.apply(ctx, CONFIG)
+    const options = markAgentLoopRequest({ sessionId: 's1', provider: 'p', model: 'm', messages: [] })
+    for await (const _ of listener(options, () => reasoningStream(BLEED))) { /* drain */ }
+    assert.equal(steered.length, 1)
+    sources.push(steered[0].source)
   }
-  plugin.apply(ctx, CONFIG)
-  const options = markAgentLoopRequest({ sessionId: 's1', provider: 'p', model: 'm', messages: [] })
-  for await (const _ of listener(options, () => reasoningStream(BLEED))) { /* drain */ }
-  assert.equal(steered.length, 1)
-  return steered[0].source
+  for (const source of sources) {
+    assert.equal(source.summary, sources[0].summary, 'every shape must localize the summary alike')
+  }
+  return sources[0]
 }
 
 test('a zh locale produces a Chinese correction', async () => {
@@ -696,26 +742,117 @@ test('an unknown, missing or malformed locale falls back to Chinese', async () =
   }
 })
 
+test('a reader that answers Chinese is not overridden by the other reader', async () => {
+  // `describe()` is the live projection; `get()` is the older shape. A service
+  // carrying both is a host mid-migration, and the live one must win whichever
+  // language it names. Treating a Chinese answer as "no answer" and falling
+  // through would let the stale reader decide — the exact inversion that would
+  // send English to a Chinese user, or Chinese to an English one.
+  const liveZh = await breakWithLocale({
+    describe: () => [{ ns: 'locale', value: { preference: 'zh' } }],
+    get: (ns) => (ns === 'locale' ? { preference: 'en' } : undefined),
+  })
+  assert.match(liveZh, /重复/, 'a live Chinese answer must not be overridden by a stale English one')
+
+  const liveEn = await breakWithLocale({
+    describe: () => [{ ns: 'locale', value: { preference: 'en' } }],
+    get: (ns) => (ns === 'locale' ? { preference: 'zh' } : undefined),
+  })
+  assert.match(liveEn, /repeated itself/, 'a live English answer must not be overridden by a stale Chinese one')
+})
+
+test('the older reader still answers when the live one has no locale row', async () => {
+  // The fall-through that must survive the rule above: `describe()` existing but
+  // not listing `locale` is not an answer, so `get()` decides.
+  const text = await breakWithLocale({
+    describe: () => [{ ns: 'theme', value: { preference: 'zh' } }],
+    get: (ns) => (ns === 'locale' ? { preference: 'en' } : undefined),
+  })
+  assert.match(text, /repeated itself/)
+})
+
+test('the locale descriptor is matched by entry id, not by a `preference` field', async () => {
+  // `describe()` returns one descriptor per profile entry, and the theme and
+  // computer-use rows both carry a field called `preference`. Reading whichever
+  // descriptor happens to have that field would send English to a user whose
+  // theme preference is `en`-like — or, more likely here, read a theme id and
+  // silently pick Chinese for an English user.
+  const text = await breakWithLocale({
+    describe: () => [
+      { ns: 'theme', value: { preference: 'en' } },
+      { ns: 'locale', value: { preference: 'zh' } },
+    ],
+  })
+  assert.match(text, /重复/, 'the theme row must not decide the language')
+
+  // And the converse: the locale row wins even when it is not first.
+  const english = await breakWithLocale({
+    describe: () => [
+      { ns: 'ui-cua', value: { preference: 'zh' } },
+      { ns: 'locale', value: { preference: 'en' } },
+    ],
+  })
+  assert.match(english, /repeated itself/)
+})
+
 test('a host without a settings service still breaks, in Chinese', async () => {
   const text = await breakWithLocale(undefined)
   assert.match(text, /重复/)
 })
 
-test('a settings service with no readable get() still breaks, in Chinese', async () => {
+test('a settings service with no readable reader still breaks, in Chinese', async () => {
   // A foreign or partially-initialized service must be treated as absent, not
-  // dereferenced: `settings.get(...)` on an object without it would throw inside
-  // the stream wrapper, turning a working break into a broken model call.
-  for (const settings of [{}, { get: null }, { get: 'not a function' }]) {
+  // dereferenced: calling a non-existent reader would throw inside the stream
+  // wrapper, turning a working break into a broken model call. Both readers are
+  // covered, because a service may carry either, neither, or a non-callable one.
+  for (const settings of [
+    {},
+    { get: null },
+    { get: 'not a function' },
+    { describe: null },
+    { describe: 'not a function' },
+    { get: null, describe: null },
+    { describe: () => 'not an array' },
+    { describe: () => [] },
+    { describe: () => [null, 'row', 42] },
+  ]) {
     const text = await breakWithLocale(settings)
     assert.match(text, /重复/, `settings ${JSON.stringify(settings)} must fall back`)
   }
 })
 
 test('a throwing settings service does not break the guard', async () => {
-  // `settings.get` is host code; if it throws, the guard must still cut the
+  // Both readers are host code; if either throws, the guard must still cut the
   // stream rather than let the exception escape into the model call.
-  const text = await breakWithLocale({ get: () => { throw new Error('settings unavailable') } })
-  assert.match(text, /重复/)
+  for (const settings of [
+    { get: () => { throw new Error('settings unavailable') } },
+    { describe: () => { throw new Error('settings unavailable') } },
+    {
+      get: () => { throw new Error('settings unavailable') },
+      describe: () => { throw new Error('settings unavailable') },
+    },
+  ]) {
+    const text = await breakWithLocale(settings)
+    assert.match(text, /重复/)
+  }
+})
+
+test('a broken reader does not mask a working one', async () => {
+  // A half-initialized service can have one reader throwing while the other
+  // still answers. Isolating them keeps the working answer: without that, the
+  // throw would either escape into the model call or force the `zh` fallback and
+  // send Chinese to an English user.
+  const describeWorks = await breakWithLocale({
+    get: () => { throw new Error('settings unavailable') },
+    describe: () => [{ ns: 'locale', value: { preference: 'en' } }],
+  })
+  assert.match(describeWorks, /repeated itself/, 'a throwing get() must not mask a working describe()')
+
+  const getWorks = await breakWithLocale({
+    get: (ns) => (ns === 'locale' ? { preference: 'en' } : undefined),
+    describe: () => { throw new Error('settings unavailable') },
+  })
+  assert.match(getWorks, /repeated itself/, 'a throwing describe() must not mask a working get()')
 })
 
 test('the service is read through ctx.get, not the throwing ctx.settings proxy', async () => {
@@ -725,23 +862,25 @@ test('the service is read through ctx.get, not the throwing ctx.settings proxy',
   // silently unreadable — the guard would fall back forever, which is exactly
   // the kind of quiet failure this suite exists to catch. A getter that throws
   // reproduces the proxy's behaviour.
-  const steered = []
-  const agent = { steer: (m) => steered.push(m), inject: () => {}, cancel: () => {} }
-  let listener = null
-  const ctx = {
-    on: (n, fn) => { if (n === 'llm/stream') listener = fn },
-    logger: { warn: () => {}, debug: () => {} },
-    agents: { get: () => agent },
-    get: (name) => (name === 'settings' ? { get: () => ({ preference: 'en' }) } : undefined),
-    get settings() { throw new Error('cannot get property "settings" without inject') },
+  for (const shape of [formsWith('en'), providerWith('en')]) {
+    const steered = []
+    const agent = { steer: (m) => steered.push(m), inject: () => {}, cancel: () => {} }
+    let listener = null
+    const ctx = {
+      on: (n, fn) => { if (n === 'llm/stream') listener = fn },
+      logger: { warn: () => {}, debug: () => {} },
+      agents: { get: () => agent },
+      get: (name) => (name === 'settings' ? shape : undefined),
+      get settings() { throw new Error('cannot get property "settings" without inject') },
+    }
+    plugin.apply(ctx, CONFIG)
+    const options = markAgentLoopRequest({ sessionId: 's1', provider: 'p', model: 'm', messages: [] })
+    for await (const _ of listener(options, () => reasoningStream(BLEED))) { /* drain */ }
+    assert.equal(steered.length, 1)
+    const text = steered[0].content.map((b) => b.text ?? '').join('')
+    // The `en` preference was reachable, so the read did not go through the proxy.
+    assert.match(text, /repeated itself/)
   }
-  plugin.apply(ctx, CONFIG)
-  const options = markAgentLoopRequest({ sessionId: 's1', provider: 'p', model: 'm', messages: [] })
-  for await (const _ of listener(options, () => reasoningStream(BLEED))) { /* drain */ }
-  assert.equal(steered.length, 1)
-  const text = steered[0].content.map((b) => b.text ?? '').join('')
-  // The `en` preference was reachable, so the read did not go through the proxy.
-  assert.match(text, /repeated itself/)
 })
 
 test('the notice is attributed to the package, with an account of what happened', async () => {

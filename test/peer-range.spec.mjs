@@ -6,7 +6,7 @@ import { satisfies } from 'semver'
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
 /**
- * Every `@deepseek-ai/dsh` version published as of 2026-11-27, oldest first;
+ * Every `@deepseek-ai/dsh` version published as of 2026-12-13, oldest first;
  * `npm view @deepseek-ai/dsh versions` refreshes it.
  *
  * The list is deliberately frozen: it is a record of what the range was checked
@@ -29,7 +29,8 @@ const PUBLISHED = [
   '0.2.1-rc.5',
   '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3',
   '0.2.2-rc.4', '0.2.2-rc.5',
-  '0.2.3-alpha.1', '0.2.3-alpha.2',
+  '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-alpha.4',
+  '0.3.0-alpha.1', '0.3.0-rc.1',
 ]
 
 /**
@@ -52,7 +53,8 @@ const SUPPORTED = [
   '0.2.1-rc.5',
   '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3',
   '0.2.2-rc.4', '0.2.2-rc.5',
-  '0.2.3-alpha.1', '0.2.3-alpha.2',
+  '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-alpha.4',
+  '0.3.0-alpha.1', '0.3.0-rc.1',
 ]
 
 /**
@@ -82,8 +84,8 @@ const SUPPORTED = [
  * as an own `engines.dsh` range is present, so the dsh peers stop deciding
  * anything; npm does not read `engines.dsh` at all (it validates only `node`
  * and `npm`), so the peers become install-time no-ops. The range below is then
- * the single statement of what this plugin supports, and it covers every 0.2.x
- * line rather than one tuple at a time.
+ * the single statement of what this plugin supports, and it covers every dsh
+ * line from 0.1.2-rc.1 up rather than one tuple at a time.
  */
 
 test('the supported dsh range is declared as engines.dsh', () => {
@@ -113,11 +115,11 @@ test('engines.dsh admits exactly the tested dsh lines', () => {
   )
 })
 
-test('engines.dsh refuses the 0.3 line, so an untested line cannot load by accident', () => {
-  // `>=0.1.2-rc.1 <0.3.0` looks equivalent and is not: under the runtime's
-  // `includePrerelease: true`, `<0.3.0` admits `0.3.0-alpha.1`. The `-0` upper
+test('engines.dsh refuses the 0.4 line, so an untested line cannot load by accident', () => {
+  // `>=0.1.2-rc.1 <0.4.0` looks equivalent and is not: under the runtime's
+  // `includePrerelease: true`, `<0.4.0` admits `0.4.0-alpha.1`. The `-0` upper
   // bound is what actually closes the line.
-  for (const beyond of ['0.3.0-0', '0.3.0-alpha.1', '0.3.0', '0.3.5', '1.0.0']) {
+  for (const beyond of ['0.4.0-0', '0.4.0-alpha.1', '0.4.0', '0.4.5', '1.0.0']) {
     assert.equal(
       satisfies(beyond, pkg.engines.dsh, { includePrerelease: true }),
       false,
