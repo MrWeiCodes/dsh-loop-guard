@@ -241,7 +241,7 @@ export const inject = ['agents']
  * us. Declared this way rather than by widening our own literal, so the compiler
  * still rejects a misspelled kind.
  */
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'loop-guard': {
       kind: 'loop-guard'

@@ -6,7 +6,7 @@ import { satisfies } from 'semver'
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
 /**
- * Every `@deepseek-ai/dsh` version published as of 2026-12-13, oldest first;
+ * Every `@deepseek-ai/dsh` version published as of 2026-12-27, oldest first;
  * `npm view @deepseek-ai/dsh versions` refreshes it.
  *
  * The list is deliberately frozen: it is a record of what the range was checked
@@ -30,7 +30,8 @@ const PUBLISHED = [
   '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3',
   '0.2.2-rc.4', '0.2.2-rc.5',
   '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-alpha.4',
-  '0.3.0-alpha.1', '0.3.0-rc.1',
+  '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5',
+  '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1',
 ]
 
 /**
@@ -54,7 +55,8 @@ const SUPPORTED = [
   '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3',
   '0.2.2-rc.4', '0.2.2-rc.5',
   '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-alpha.4',
-  '0.3.0-alpha.1', '0.3.0-rc.1',
+  '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5',
+  '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1',
 ]
 
 /**
@@ -115,11 +117,11 @@ test('engines.dsh admits exactly the tested dsh lines', () => {
   )
 })
 
-test('engines.dsh refuses the 0.4 line, so an untested line cannot load by accident', () => {
-  // `>=0.1.2-rc.1 <0.4.0` looks equivalent and is not: under the runtime's
-  // `includePrerelease: true`, `<0.4.0` admits `0.4.0-alpha.1`. The `-0` upper
+test('engines.dsh refuses the 0.5 line, so an untested line cannot load by accident', () => {
+  // `>=0.1.2-rc.1 <0.5.0` looks equivalent and is not: under the runtime's
+  // `includePrerelease: true`, `<0.5.0` admits `0.5.0-alpha.1`. The `-0` upper
   // bound is what actually closes the line.
-  for (const beyond of ['0.4.0-0', '0.4.0-alpha.1', '0.4.0', '0.4.5', '1.0.0']) {
+  for (const beyond of ['0.5.0-0', '0.5.0-alpha.1', '0.5.0', '0.5.5', '1.0.0']) {
     assert.equal(
       satisfies(beyond, pkg.engines.dsh, { includePrerelease: true }),
       false,
