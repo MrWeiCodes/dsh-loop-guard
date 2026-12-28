@@ -13,6 +13,7 @@ const CONFIG = {
   maxRepeatedText: 0, maxRepeatedCycleChars: 0, minRepeatedCycleChars: 512,
   maxRepeatedReasoningCycleChars: 512, minRepeatedReasoningCycleChars: 512,
   breakCode: 'REPETITIVE_OUTPUT', breakCorrection: true, resumeAfterBreak: false,
+  providers: [], models: [],
 }
 
 const agent = { steer: () => {}, inject: () => {}, cancel: () => {} }

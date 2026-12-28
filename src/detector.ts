@@ -447,6 +447,18 @@ export interface Config {
    * degenerate history unchanged — the shape that produced the loop.
    */
   resumeAfterBreak?: boolean
+  /**
+   * Provider route ids the guard applies to. Omitted or empty means every
+   * provider. Exact, case-sensitive match against `options.provider` of the
+   * `llm/stream` request; requests from other providers pass through unwrapped.
+   */
+  providers?: string[]
+  /**
+   * Model ids the guard applies to. Omitted or empty means every model. Exact,
+   * case-sensitive match against `options.model` of the `llm/stream` request;
+   * requests for other models pass through unwrapped.
+   */
+  models?: string[]
 }
 
 /** Resolved config: every field carries its validated default. */

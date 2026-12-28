@@ -42,6 +42,8 @@ const CONFIG = {
   breakCode: 'REPETITIVE_OUTPUT',
   breakCorrection: true,
   resumeAfterBreak: false,
+  providers: [],
+  models: [],
 }
 
 /**

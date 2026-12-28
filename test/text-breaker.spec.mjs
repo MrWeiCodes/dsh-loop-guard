@@ -33,6 +33,8 @@ const CONFIG = {
   // explicitly rather than left to be undefined. The cycle suite below opts in.
   maxRepeatedCycleChars: 0,
   minRepeatedCycleChars: 512,
+  providers: [],
+  models: [],
 }
 
 /* -------------------------------------------------------------------------- */

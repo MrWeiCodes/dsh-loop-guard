@@ -211,6 +211,8 @@ export const Config: z<ConfigShape> = z.object({
   breakCode: z.string().default('REPETITIVE_OUTPUT'),
   breakCorrection: z.boolean().default(true),
   resumeAfterBreak: z.boolean().default(false),
+  providers: z.array(z.string()).default([]),
+  models: z.array(z.string()).default([]),
 })
 
 export const name = 'loop-guard'
@@ -452,6 +454,16 @@ function whatFor(lang: 'zh' | 'en', rule: BreakRule): string {
 }
 
 /**
+ * Whether one request dimension passes a configured allow-list.
+ *
+ * An empty list means no restriction. Matching is exact and case-sensitive, and
+ * a request that lacks the field never matches a non-empty list.
+ */
+function allows(allowList: readonly string[], value: string | undefined): boolean {
+  return allowList.length === 0 || (value !== undefined && allowList.includes(value))
+}
+
+/**
  * Install the listener. Per-`Agent` state is keyed in a `WeakMap` so a disposed
  * agent is collected; detectors are scoped to one agent lifecycle.
  */
@@ -612,6 +624,10 @@ export function apply(ctx: Context, config: ResolvedConfig): void {
   // is present on both dsh 0.1.2-rc.1 and 0.1.5-alpha.1 and carries the SAME
   // StreamChunk delta types, so no version branching is needed.
   ctx.on('llm/stream', (options, next): AsyncIterable<StreamChunk> => {
+    // Allow-lists are checked before the agent lookup so a request outside the
+    // configured providers/models is passed through untouched: no wrapper, no
+    // detector state, no chance of a fire.
+    if (!allows(config.providers, options.provider) || !allows(config.models, options.model)) return next()
     // Only agent-loop-built calls carry the loop identity; skip arbitrary
     // non-agent streaming (tool streams, assistant replay, etc.).
     if (!isAgentLoopRequest(options)) return next()

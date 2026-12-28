@@ -65,6 +65,8 @@ const CONFIG = {
   minRepeatedReasoningLineCoverage: 0.6,
   breakCode: 'REPETITIVE_OUTPUT',
   breakCorrection: true,
+  providers: [],
+  models: [],
 }
 
 /**

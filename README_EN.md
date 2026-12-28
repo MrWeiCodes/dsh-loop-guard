@@ -79,7 +79,7 @@ In the trajectory view (the `CONTEXT` row):
 >
 > - **Most users never need it.** The defaults are designed to be left alone — install it and it
 >   works: it breaks what should be broken and leaves alone what should be left alone.
-> - **Changing them usually makes things worse.** 13 of the 20 fields are detection thresholds
+> - **Changing them usually makes things worse.** 13 of the 22 fields are detection thresholds
 >   calibrated against real data. Intuition pushes toward **more sensitive** (lower
 >   `maxThinkingSteps`, lower `minReasoningChars`), and the cost is false positives on
 >   legitimate long reasoning — from "almost never wrong" to "frequently wrong".
@@ -295,6 +295,12 @@ interface Config {
   breakCorrection?: boolean
   /** Wait for the turn to unwind, then continue automatically. Default false. */
   resumeAfterBreak?: boolean
+
+  // ── scope ─────────────────────────────────────────────────
+  /** Only guard these providers; omitted or [] means all. Exact, case-sensitive. */
+  providers?: string[]
+  /** Only guard these models; omitted or [] means all. Exact, case-sensitive. */
+  models?: string[]
 }
 ```
 
@@ -327,6 +333,12 @@ After editing the profile's `cordis.patch.yml`, **restart `dsh web`** for the ch
 - id: loop-guard
   config:
     escalate: cancel
+
+# 5. Guard only the listed providers/models; other requests pass through untouched
+- id: loop-guard
+  config:
+    providers: [deepseek]
+    models: [deepseek-chat]
 ```
 
 ### How the thresholds were derived
